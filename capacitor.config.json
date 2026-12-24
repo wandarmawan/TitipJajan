@@ -1,0 +1,8 @@
+{
+  "appId": "my.catatanqu.titipjajan",
+  "appName": "TitipJajan",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
