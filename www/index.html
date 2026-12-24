@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ea580c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>TitipJajan - Catatan Konsinyasi Kantin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .animate-spin-fast { animation: spin 0.7s linear infinite; }
+  </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-orange-200">
+
+  <!-- Layar Login PIN -->
+  <div id="pinScreen" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-5 hidden">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center">
+      <div class="w-14 h-14 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+        <i data-lucide="lock" class="w-7 h-7"></i>
+      </div>
+      <h2 class="text-xl font-extrabold text-slate-900">Masuk ke TitipJajan</h2>
+      <p class="text-xs text-slate-500 mt-1 mb-5">Masukkan PIN tim untuk menyinkronkan catatan kantin Anda.</p>
+      <form onsubmit="submitPin(event)" class="space-y-3">
+        <input type="password" inputmode="numeric" id="pinInput" placeholder="Masukkan PIN..." required
+          class="w-full text-center text-xl tracking-[0.35em] font-extrabold bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 focus:outline-none focus:ring-2 focus:ring-orange-500">
+        <button type="submit" id="pinBtn" class="w-full py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-lg shadow-orange-600/25 transition">
+          Buka Catatan
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Container Utama Mobile-First -->
+  <div id="mainApp" class="max-w-md mx-auto min-h-screen bg-slate-50 pb-28 relative shadow-xl shadow-slate-200/60">
+
+    <!-- Header -->
+    <header class="bg-gradient-to-br from-orange-600 to-amber-500 text-white pt-5 pb-7 px-5 rounded-b-3xl shadow-md">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+            <i data-lucide="store" class="w-6 h-6 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-lg font-extrabold tracking-tight leading-none">TitipJajan</h1>
+            <p class="text-xs text-orange-100 mt-0.5 flex items-center gap-1">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-300 inline-block"></span>
+              <span id="syncText">Tersinkronisasi Cloud</span>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="loadData(true)" title="Refresh Data" class="bg-white/15 hover:bg-white/25 p-2 rounded-xl transition active:scale-95">
+            <i id="refreshIcon" data-lucide="refresh-cw" class="w-5 h-5"></i>
+          </button>
+          <button onclick="openBackupModal()" title="Backup & Ekspor" class="bg-white/15 hover:bg-white/25 p-2 rounded-xl transition active:scale-95">
+            <i data-lucide="database" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Ringkasan Keuangan -->
+      <div class="bg-white/15 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs font-medium text-orange-100" id="summaryLabel">Tagihan Siap Setor (Aktif)</p>
+            <p class="text-2xl font-extrabold mt-0.5 tracking-tight" id="summaryTotalMoney">Rp 0</p>
+          </div>
+          <span class="bg-white text-orange-600 text-xs font-bold px-2.5 py-1 rounded-full shadow-sm" id="summaryCountBadge">0 Transaksi</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-white/15 text-center">
+          <div>
+            <p class="text-[11px] text-orange-100">Total Titip</p>
+            <p class="text-sm font-bold" id="summaryQtyIn">0 pcs</p>
+          </div>
+          <div class="border-x border-white/15">
+            <p class="text-[11px] text-orange-100">Terjual</p>
+            <p class="text-sm font-bold text-emerald-200" id="summaryQtySold">0 pcs</p>
+          </div>
+          <div>
+            <p class="text-[11px] text-orange-100">Sisa / Retur</p>
+            <p class="text-sm font-bold text-amber-200" id="summaryQtyLeft">0 pcs</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Filter & Tab -->
+    <div class="px-4 -mt-3.5">
+      <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200/80 flex gap-1">
+        <button onclick="switchTab('active')" id="tabActive" class="flex-1 py-2 text-xs font-bold rounded-xl bg-orange-600 text-white shadow-sm transition">
+          Aktif / Belum Lunas
+        </button>
+        <button onclick="switchTab('paid')" id="tabPaid" class="flex-1 py-2 text-xs font-bold rounded-xl text-slate-500 hover:bg-slate-50 transition">
+          Riwayat Lunas
+        </button>
+      </div>
+
+      <!-- Filter Kantin & Tanggal -->
+      <div class="mt-3 flex gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input type="text" id="searchInput" oninput="render()" placeholder="Cari nama kantin..."
+            class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500">
+        </div>
+        <input type="date" id="dateFilter" onchange="render()"
+          class="px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-600 focus:outline-none focus:border-orange-500">
+        <button onclick="resetFilters()" id="resetFilterBtn" class="hidden px-2.5 py-2 text-xs bg-slate-200 text-slate-700 rounded-xl font-semibold">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Daftar Kartu Konsinyasi -->
+    <main id="consignmentList" class="px-4 mt-4 space-y-3.5"></main>
+
+    <!-- Floating Action Button -->
+    <button onclick="openAddModal()" class="fixed bottom-5 right-5 max-w-md bg-orange-600 hover:bg-orange-700 active:scale-95 text-white px-5 py-3.5 rounded-full shadow-lg shadow-orange-600/30 flex items-center gap-2 font-bold text-sm transition z-30">
+      <i data-lucide="plus" class="w-5 h-5"></i>
+      <span>Catat Titipan</span>
+    </button>
+  </div>
+
+  <!-- Modal Tambah Titipan Baru -->
+  <div id="addModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-extrabold text-base text-slate-800">Catat Titipan Baru</h2>
+        <button onclick="closeAddModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="addForm" onsubmit="saveConsignment(event)" class="p-5 overflow-y-auto space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama Kantin / Warung *</label>
+          <input type="text" id="canteenName" required placeholder="Contoh: Kantin Bu Siti (SMP 1)"
+            class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500">
+          <div id="canteenQuickChips" class="flex gap-1.5 overflow-x-auto no-scrollbar mt-2"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Tanggal Titip *</label>
+          <input type="date" id="consignDate" required
+            class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-orange-500">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-bold text-slate-700">Daftar Jajanan yang Dititipkan</label>
+            <button type="button" onclick="addItemRow()" class="text-xs font-bold text-orange-600 flex items-center gap-1 hover:underline">
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Tambah Item
+            </button>
+          </div>
+          <div id="itemRowsContainer" class="space-y-2.5"></div>
+        </div>
+
+        <div class="pt-2">
+          <button type="submit" id="saveBtn" class="w-full py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-md shadow-orange-600/20 active:scale-[0.99] transition">
+            Simpan Catatan Titipan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Backup & Ekspor Data -->
+  <div id="backupModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="font-extrabold text-base text-slate-800">Kelola & Ekspor Data</h2>
+        <button onclick="closeBackupModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 leading-relaxed">
+        Data tersimpan terpusat di database server Anda dan otomatis sinkron di semua perangkat yang menggunakan PIN yang sama.
+      </p>
+      <div class="space-y-2.5">
+        <button onclick="exportCSV()" class="w-full py-3 px-4 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-2 hover:bg-emerald-100 transition">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Unduh Rekap Excel (CSV)
+        </button>
+        <button onclick="exportJSON()" class="w-full py-3 px-4 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 hover:bg-slate-200 transition">
+          <i data-lucide="download" class="w-4 h-4"></i> Backup Database (JSON)
+        </button>
+        <label class="w-full py-3 px-4 rounded-xl bg-orange-50 text-orange-700 border border-orange-200 font-bold text-xs flex items-center justify-center gap-2 hover:bg-orange-100 transition cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i> Restore Data dari File JSON
+          <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+        </label>
+        <button onclick="logoutPin()" class="w-full py-2.5 px-4 rounded-xl text-rose-600 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-rose-50 transition mt-2">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Keluar / Ganti PIN Perangkat Ini
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50 whitespace-nowrap">
+    Tersimpan!
+  </div>
+
+  <script>
+    const API_URL = 'https://catatanqu.my.id/api.php';
+    const PIN_STORAGE_KEY = 'titipjajan_server_pin';
+    let records = [];
+    let currentTab = 'active';
+    let pickupDrafts = {}; // Menyimpan draft input sisa saat wadah diambil: { recId: { itemId: qtyLeft } }
+
+    const todayStr = () => new Date().toISOString().split('T')[0];
+    const formatRp = (num) => 'Rp ' + (Number(num) || 0).toLocaleString('id-ID');
+    const getPin = () => localStorage.getItem(PIN_STORAGE_KEY) || '';
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      setTimeout(() => t.classList.add('opacity-0'), 2400);
+    }
+
+    function setSyncState(state) {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      if (state === 'loading') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-300 inline-block animate-pulse';
+        text.textContent = 'Menyinkronkan...';
+      } else if (state === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400 inline-block';
+        text.textContent = 'Gagal terhubung ke server';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-300 inline-block';
+        text.textContent = 'Tersinkronisasi Cloud';
+      }
+    }
+
+    async function apiRequest(action, body = null) {
+      setSyncState('loading');
+      const options = {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-App-Pin': getPin()
+        }
+      };
+      if (body) options.body = JSON.stringify(body);
+
+      const res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}`, options);
+      const json = await res.json();
+
+      if (res.status === 401) {
+        localStorage.removeItem(PIN_STORAGE_KEY);
+        document.getElementById('pinScreen').classList.remove('hidden');
+        throw new Error('PIN salah atau sesi berakhir');
+      }
+      if (!res.ok || json.status !== 'ok') {
+        setSyncState('error');
+        throw new Error(json.message || 'Terjadi kesalahan server');
+      }
+      setSyncState('ok');
+      return json;
+    }
+
+    async function submitPin(e) {
+      e.preventDefault();
+      const input = document.getElementById('pinInput');
+      const btn = document.getElementById('pinBtn');
+      const pinVal = input.value.trim();
+      if (!pinVal) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa PIN...';
+      localStorage.setItem(PIN_STORAGE_KEY, pinVal);
+
+      try {
+        await apiRequest('verify_pin');
+        document.getElementById('pinScreen').classList.add('hidden');
+        input.value = '';
+        await loadData();
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Buka Catatan';
+      }
+    }
+
+    function logoutPin() {
+      localStorage.removeItem(PIN_STORAGE_KEY);
+      closeBackupModal();
+      document.getElementById('pinScreen').classList.remove('hidden');
+    }
+
+    async function loadData(manual = false) {
+      const icon = document.getElementById('refreshIcon');
+      if (icon) icon.classList.add('animate-spin-fast');
+      try {
+        const res = await apiRequest('list');
+        records = res.data || [];
+        render();
+        if (manual) showToast('Data terbaru dimuat');
+      } catch (err) {
+        if (getPin()) showToast(err.message);
+      } finally {
+        if (icon) icon.classList.remove('animate-spin-fast');
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      const btnActive = document.getElementById('tabActive');
+      const btnPaid = document.getElementById('tabPaid');
+      if (tab === 'active') {
+        btnActive.className = 'flex-1 py-2 text-xs font-bold rounded-xl bg-orange-600 text-white shadow-sm transition';
+        btnPaid.className = 'flex-1 py-2 text-xs font-bold rounded-xl text-slate-500 hover:bg-slate-50 transition';
+        document.getElementById('summaryLabel').textContent = 'Tagihan Siap Setor (Aktif)';
+      } else {
+        btnPaid.className = 'flex-1 py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white shadow-sm transition';
+        btnActive.className = 'flex-1 py-2 text-xs font-bold rounded-xl text-slate-500 hover:bg-slate-50 transition';
+        document.getElementById('summaryLabel').textContent = 'Total Setoran Lunas';
+      }
+      render();
+    }
+
+    function resetFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('dateFilter').value = '';
+      render();
+    }
+
+    function render() {
+      const search = document.getElementById('searchInput').value.toLowerCase().trim();
+      const dateFilter = document.getElementById('dateFilter').value;
+      const resetBtn = document.getElementById('resetFilterBtn');
+      resetBtn.classList.toggle('hidden', !search && !dateFilter);
+
+      const filtered = records.filter(r => {
+        const matchTab = r.status === currentTab;
+        const matchName = !search || r.canteen.toLowerCase().includes(search);
+        const matchDate = !dateFilter || r.date === dateFilter;
+        return matchTab && matchName && matchDate;
+      });
+
+      let totalMoney = 0, totalIn = 0, totalSold = 0, totalLeft = 0;
+      filtered.forEach(r => {
+        const isEditing = Boolean(pickupDrafts[r.id]);
+        r.items.forEach(it => {
+          totalIn += it.qtyIn;
+          if (r.isPickedUp) {
+            const sold = Math.max(0, it.qtyIn - it.qtyLeft);
+            totalLeft += it.qtyLeft;
+            totalSold += sold;
+            totalMoney += sold * it.price;
+          } else if (isEditing) {
+            const draftLeft = pickupDrafts[r.id][it.id] ?? 0;
+            const sold = Math.max(0, it.qtyIn - draftLeft);
+            totalLeft += draftLeft;
+            totalSold += sold;
+            totalMoney += sold * it.price;
+          }
+          // Jika masih titip dan belum diambil wadahnya: laku = 0, sisa = 0, nominal = 0
+        });
+      });
+
+      document.getElementById('summaryTotalMoney').textContent = formatRp(totalMoney);
+      document.getElementById('summaryCountBadge').textContent = `${filtered.length} Transaksi`;
+      document.getElementById('summaryQtyIn').textContent = `${totalIn} pcs`;
+      document.getElementById('summaryQtySold').textContent = `${totalSold} pcs`;
+      document.getElementById('summaryQtyLeft').textContent = `${totalLeft} pcs`;
+
+      const container = document.getElementById('consignmentList');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl p-8 text-center border border-slate-200/70">
+            <div class="w-12 h-12 bg-orange-50 text-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+            </div>
+            <p class="font-bold text-sm text-slate-700">Belum ada catatan di tab ini</p>
+            <p class="text-xs text-slate-400 mt-1">Tekan tombol "+ Catat Titipan" di bawah untuk mulai mencatat.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      container.innerHTML = filtered.map(rec => {
+        const isEditing = Boolean(pickupDrafts[rec.id]);
+        let cardTotal = 0;
+
+        const itemsHtml = rec.items.map(it => {
+          let sold = 0;
+          let subtotal = 0;
+          let middleControl = '';
+          let rightSummary = '';
+
+          if (!rec.isPickedUp && !isEditing) {
+            // KONDISI 1: MASIH TITIP (Wadah belum diambil -> laku & nominal = 0)
+            middleControl = `
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70">
+                Belum diambil
+              </span>
+            `;
+            rightSummary = `
+              <p class="text-[11px] font-bold text-slate-400">Laku 0</p>
+              <p class="text-xs font-extrabold text-slate-400">Rp 0</p>
+            `;
+          } else if (isEditing) {
+            // KONDISI 2: SEDANG INPUT SISA SAAT AMBIL WADAH
+            const draftLeft = pickupDrafts[rec.id][it.id] ?? 0;
+            sold = Math.max(0, it.qtyIn - draftLeft);
+            subtotal = sold * it.price;
+            cardTotal += subtotal;
+
+            middleControl = `
+              <div class="flex items-center gap-1">
+                <span class="text-[10px] font-semibold text-slate-400 mr-0.5">Sisa:</span>
+                <button type="button" onclick="adjustDraftLeft('${rec.id}', '${it.id}', -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 flex items-center justify-center active:scale-90">-</button>
+                <input type="number" min="0" max="${it.qtyIn}" value="${draftLeft}"
+                  onchange="setDraftLeft('${rec.id}', '${it.id}', this.value)"
+                  class="w-10 text-center text-xs font-extrabold bg-amber-50 border border-amber-300 rounded-lg py-1 text-amber-900">
+                <button type="button" onclick="adjustDraftLeft('${rec.id}', '${it.id}', 1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 flex items-center justify-center active:scale-90">+</button>
+              </div>
+            `;
+            rightSummary = `
+              <p class="text-[11px] font-bold text-emerald-600">Laku ${sold}</p>
+              <p class="text-xs font-extrabold text-slate-800">${formatRp(subtotal)}</p>
+            `;
+          } else {
+            // KONDISI 3: SUDAH DIAMBIL & DISIMPAN (Sisa READ-ONLY)
+            sold = Math.max(0, it.qtyIn - it.qtyLeft);
+            subtotal = sold * it.price;
+            cardTotal += subtotal;
+
+            middleControl = `
+              <div class="flex items-center gap-1 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80">
+                <span class="text-[10px] font-semibold text-slate-500">Sisa:</span>
+                <span class="text-xs font-extrabold text-slate-700">${it.qtyLeft}</span>
+              </div>
+            `;
+            rightSummary = `
+              <p class="text-[11px] font-bold text-emerald-600">Laku ${sold}</p>
+              <p class="text-xs font-extrabold text-slate-800">${formatRp(subtotal)}</p>
+            `;
+          }
+
+          return `
+            <div class="py-2.5 border-b border-slate-100 last:border-0 flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(it.name)}</p>
+                <p class="text-[11px] text-slate-400">${formatRp(it.price)} • Titip: <strong class="text-slate-600">${it.qtyIn}</strong></p>
+              </div>
+              <div>${middleControl}</div>
+              <div class="text-right min-w-[72px]">${rightSummary}</div>
+            </div>
+          `;
+        }).join('');
+
+        // Status Badge di Header Kartu
+        let statusBadge = '';
+        if (rec.status === 'paid') {
+          statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">LUNAS</span>';
+        } else if (rec.isPickedUp) {
+          statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">WADAH SUDAH DIAMBIL</span>';
+        } else {
+          statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">MASIH TITIP</span>';
+        }
+
+        // Tombol Aksi di Footer Kartu
+        let footerActions = '';
+        if (!rec.isPickedUp && !isEditing) {
+          footerActions = `
+            <button onclick="startPickup('${rec.id}')" class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95">
+              <i data-lucide="package-check" class="w-4 h-4"></i> Ambil Wadah
+            </button>
+          `;
+        } else if (isEditing) {
+          footerActions = `
+            <button onclick="cancelPickup('${rec.id}')" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
+              Batal
+            </button>
+            <button id="btnSavePickup_${rec.id}" onclick="savePickup('${rec.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition active:scale-95">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i> Simpan Sisa
+            </button>
+          `;
+        } else {
+          footerActions = `
+            <button onclick="copyWhatsApp('${rec.id}')" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition active:scale-95">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Laporan WA
+            </button>
+            ${rec.status === 'active'
+              ? `<button onclick="toggleStatus('${rec.id}', 'paid')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition active:scale-95">
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Lunas
+                 </button>`
+              : `<button onclick="toggleStatus('${rec.id}', 'active')" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold transition">
+                  Batal Lunas
+                 </button>`
+            }
+          `;
+        }
+
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border ${isEditing ? 'border-orange-400 ring-2 ring-orange-500/20' : 'border-slate-200/80'}">
+            <div class="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <h3 class="font-extrabold text-sm text-slate-800">${escapeHtml(rec.canteen)}</h3>
+                  ${statusBadge}
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
+                  <i data-lucide="calendar" class="w-3 h-3"></i> ${formatDateIndo(rec.date)}
+                </p>
+              </div>
+              <button onclick="deleteRecord('${rec.id}')" title="Hapus" class="text-slate-300 hover:text-rose-500 p-1 transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="divide-y divide-slate-100">${itemsHtml}</div>
+
+            <div class="mt-3 pt-2.5 border-t border-dashed border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Total Tagihan</p>
+                <p class="text-base font-extrabold ${(!rec.isPickedUp && !isEditing) ? 'text-slate-400' : 'text-orange-600'}">
+                  ${formatRp(cardTotal)}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5">${footerActions}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // --- Logika Ambil Wadah & Input Sisa ---
+    function startPickup(recId) {
+      const rec = records.find(r => r.id === recId);
+      if (!rec) return;
+      const draft = {};
+      rec.items.forEach(it => {
+        draft[it.id] = 0; // Default sisa = 0 saat wadah diambil
+      });
+      pickupDrafts[recId] = draft;
+      render();
+    }
+
+    function cancelPickup(recId) {
+      delete pickupDrafts[recId];
+      render();
+    }
+
+    function adjustDraftLeft(recId, itemId, delta) {
+      const rec = records.find(r => r.id === recId);
+      if (!rec || !pickupDrafts[recId]) return;
+      const item = rec.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      const current = pickupDrafts[recId][itemId] ?? 0;
+      pickupDrafts[recId][itemId] = Math.min(item.qtyIn, Math.max(0, current + delta));
+      render();
+    }
+
+    function setDraftLeft(recId, itemId, val) {
+      const rec = records.find(r => r.id === recId);
+      if (!rec || !pickupDrafts[recId]) return;
+      const item = rec.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      const parsed = parseInt(val, 10);
+      pickupDrafts[recId][itemId] = isNaN(parsed) ? 0 : Math.min(item.qtyIn, Math.max(0, parsed));
+      render();
+    }
+
+    async function savePickup(recId) {
+      const rec = records.find(r => r.id === recId);
+      const draft = pickupDrafts[recId];
+      if (!rec || !draft) return;
+
+      const btn = document.getElementById(`btnSavePickup_${recId}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+      }
+
+      const itemsPayload = rec.items.map(it => ({
+        id: it.id,
+        qtyLeft: draft[it.id] ?? 0
+      }));
+
+      try {
+        await apiRequest('save_pickup', { id: recId, items: itemsPayload });
+        rec.items.forEach(it => {
+          it.qtyLeft = draft[it.id] ?? 0;
+        });
+        rec.isPickedUp = true;
+        delete pickupDrafts[recId];
+        render();
+        showToast('Sisa tersimpan & dikunci!');
+      } catch (err) {
+        showToast(err.message);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Simpan Sisa';
+        }
+      }
+    }
+
+    async function toggleStatus(recId, targetStatus) {
+      const rec = records.find(r => r.id === recId);
+      if (!rec) return;
+      const prevStatus = rec.status;
+      rec.status = targetStatus;
+      render();
+
+      try {
+        await apiRequest('toggle_status', { id: recId, status: targetStatus });
+        showToast(targetStatus === 'paid' ? 'Ditandai Lunas!' : 'Dikembalikan ke Aktif');
+      } catch (err) {
+        rec.status = prevStatus;
+        render();
+        showToast(err.message);
+      }
+    }
+
+    async function deleteRecord(recId) {
+      if (!confirm('Hapus catatan titipan ini secara permanen dari server?')) return;
+      const backup = [...records];
+      records = records.filter(r => r.id !== recId);
+      delete pickupDrafts[recId];
+      render();
+
+      try {
+        await apiRequest('delete', { id: recId });
+        showToast('Catatan dihapus');
+      } catch (err) {
+        records = backup;
+        render();
+        showToast(err.message);
+      }
+    }
+
+    function copyWhatsApp(recId) {
+      const rec = records.find(r => r.id === recId);
+      if (!rec) return;
+      let total = 0;
+      const lines = [
+        `*REKAP TITIPAN JAJANAN*`,
+        `Kantin: *${rec.canteen}*`,
+        `Tanggal: ${formatDateIndo(rec.date)}`,
+        `-----------------------------`
+      ];
+      rec.items.forEach((it, idx) => {
+        const sold = rec.isPickedUp ? Math.max(0, it.qtyIn - it.qtyLeft) : 0;
+        const sub = sold * it.price;
+        total += sub;
+        lines.push(`${idx + 1}. ${it.name} (${formatRp(it.price)})`);
+        lines.push(`   Titip: ${it.qtyIn} | Sisa: ${it.qtyLeft} | Laku: *${sold}* = ${formatRp(sub)}`);
+      });
+      lines.push(`-----------------------------`);
+      lines.push(`*TOTAL SETORAN: ${formatRp(total)}*`);
+
+      navigator.clipboard.writeText(lines.join('\n')).then(() => {
+        showToast('Laporan disalin, siap tempel di WA!');
+      });
+    }
+
+    function openAddModal() {
+      document.getElementById('addModal').classList.remove('hidden');
+      document.getElementById('consignDate').value = todayStr();
+      document.getElementById('canteenName').value = '';
+      document.getElementById('itemRowsContainer').innerHTML = '';
+      addItemRow();
+
+      const uniqueCanteens = [...new Set(records.map(r => r.canteen))].slice(0, 6);
+      const chipsContainer = document.getElementById('canteenQuickChips');
+      chipsContainer.innerHTML = uniqueCanteens.map(c =>
+        `<button type="button" onclick="document.getElementById('canteenName').value='${escapeHtml(c)}'"
+          class="shrink-0 text-[11px] bg-orange-50 text-orange-700 border border-orange-200 px-2.5 py-1 rounded-full font-semibold hover:bg-orange-100">
+          ${escapeHtml(c)}
+        </button>`
+      ).join('');
+    }
+
+    function closeAddModal() {
+      document.getElementById('addModal').classList.add('hidden');
+    }
+
+    function getKnownProducts() {
+      const map = {};
+      records.forEach(r => r.items.forEach(it => { map[it.name] = it.price; }));
+      return map;
+    }
+
+    function addItemRow() {
+      const container = document.getElementById('itemRowsContainer');
+      const known = getKnownProducts();
+      const datalistOptions = Object.keys(known).map(name => `<option value="${escapeHtml(name)}">`).join('');
+
+      const row = document.createElement('div');
+      row.className = 'p-3 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2 relative item-row';
+      row.innerHTML = `
+        <div class="flex gap-2">
+          <input type="text" list="productSuggestions" required placeholder="Nama jajanan (mis: Risol Mayo)"
+            onchange="autoFillPrice(this)"
+            class="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-orange-500 item-name">
+          <button type="button" onclick="this.closest('.item-row').remove()" class="text-slate-400 hover:text-rose-500 px-1">
+            <i data-lucide="trash" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[10px] font-bold text-slate-400 block mb-0.5">Harga Jual (Rp)</label>
+            <input type="number" required min="100" step="100" placeholder="2500"
+              class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold item-price">
+          </div>
+          <div>
+            <label class="text-[10px] font-bold text-slate-400 block mb-0.5">Jumlah Titip (pcs)</label>
+            <input type="number" required min="1" value="10"
+              class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold item-qty">
+          </div>
+        </div>
+        <datalist id="productSuggestions">${datalistOptions}</datalist>
+      `;
+      container.appendChild(row);
+      lucide.createIcons();
+    }
+
+    function autoFillPrice(inputEl) {
+      const known = getKnownProducts();
+      const priceInput = inputEl.closest('.item-row').querySelector('.item-price');
+      if (known[inputEl.value] && !priceInput.value) {
+        priceInput.value = known[inputEl.value];
+      }
+    }
+
+    async function saveConsignment(e) {
+      e.preventDefault();
+      const canteen = document.getElementById('canteenName').value.trim();
+      const date = document.getElementById('consignDate').value;
+      const rows = document.querySelectorAll('.item-row');
+      if (rows.length === 0) return alert('Minimal masukkan 1 jenis jajanan.');
+
+      const items = [];
+      rows.forEach((row, idx) => {
+        const name = row.querySelector('.item-name').value.trim();
+        const price = parseInt(row.querySelector('.item-price').value, 10) || 0;
+        const qtyIn = parseInt(row.querySelector('.item-qty').value, 10) || 0;
+        if (name && qtyIn > 0) {
+          items.push({
+            id: 'it_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+            name,
+            price,
+            qtyIn,
+            qtyLeft: qtyIn // Masih titip: sisa = titip (laku = 0)
+          });
+        }
+      });
+
+      const newRecord = {
+        id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        canteen,
+        date,
+        status: 'active',
+        isPickedUp: false,
+        items
+      };
+
+      const saveBtn = document.getElementById('saveBtn');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Menyimpan ke Server...';
+
+      try {
+        await apiRequest('create', newRecord);
+        records.unshift(newRecord);
+        closeAddModal();
+        switchTab('active');
+        showToast('Titipan dicatat (Laku & Nominal Rp 0)');
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Simpan Catatan Titipan';
+      }
+    }
+
+    function openBackupModal() { document.getElementById('backupModal').classList.remove('hidden'); }
+    function closeBackupModal() { document.getElementById('backupModal').classList.add('hidden'); }
+
+    function exportCSV() {
+      const headers = ['Tanggal', 'Kantin', 'Status Ambil', 'Status Bayar', 'Jajanan', 'Harga', 'Titip', 'Sisa', 'Terjual', 'Total Setoran'];
+      const csvRows = [headers.join(',')];
+      records.forEach(r => {
+        r.items.forEach(it => {
+          const sold = r.isPickedUp ? Math.max(0, it.qtyIn - it.qtyLeft) : 0;
+          csvRows.push([
+            r.date,
+            `"${r.canteen.replace(/"/g, '""')}"`,
+            r.isPickedUp ? 'Sudah Diambil' : 'Masih Titip',
+            r.status === 'paid' ? 'Lunas' : 'Belum Lunas',
+            `"${it.name.replace(/"/g, '""')}"`,
+            it.price,
+            it.qtyIn,
+            r.isPickedUp ? it.qtyLeft : '-',
+            sold,
+            sold * it.price
+          ].join(','));
+        });
+      });
+      downloadFile(csvRows.join('\n'), `Rekap_TitipJajan_${todayStr()}.csv`, 'text/csv');
+    }
+
+    function exportJSON() {
+      downloadFile(JSON.stringify(records, null, 2), `Backup_TitipJajan_${todayStr()}.json`, 'application/json');
+    }
+
+    function importJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Format JSON salah');
+          if (!confirm('Restore akan mengganti seluruh data di database server dengan isi file JSON ini. Lanjutkan?')) return;
+          await apiRequest('restore_bulk', { records: parsed });
+          await loadData();
+          closeBackupModal();
+          showToast('Data berhasil di-restore ke server!');
+        } catch (err) {
+          alert('Gagal restore: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadFile(content, filename, type) {
+      const blob = new Blob([content], { type });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function formatDateIndo(dateStr) {
+      if (!dateStr) return '-';
+      const [y, m, d] = dateStr.split('-');
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]} ${y}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && getPin()) {
+        loadData(false);
+      }
+    });
+
+    lucide.createIcons();
+    if (!getPin()) {
+      document.getElementById('pinScreen').classList.remove('hidden');
+    } else {
+      loadData(false);
+    }
+  </script>
+</body>
+</html>
